@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flappy Blue</title>
+  <style>
+    :root{--bg-top:#cfe9ff;--bg-bottom:#6fb8ff;--primary:#1e90ff;--primary-dark:#0066cc;--danger:#ff6b6b;--danger-dark:#d64545;--text:#022c52;font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg-top),var(--bg-bottom));display:flex;align-items:center;justify-content:center;}
+    .wrap{width:100%;max-width:800px;padding:18px;box-sizing:border-box;display:flex;gap:20px;align-items:flex-start;justify-content:center}
+    .card{position:relative;flex:1;border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgba(12,40,80,0.25);background:linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));backdrop-filter:blur(6px)}
+    header{position:absolute;inset:auto 12px auto 12px;top:10px;display:flex;align-items:center;justify-content:space-between;z-index:20}
+    h1{margin:0;font-size:18px;color:var(--text);background:rgba(255,255,255,0.9);padding:6px 10px;border-radius:8px}
+    canvas{display:block;width:100%;height:auto;background:linear-gradient(180deg,#bfe4ff,#8ed0ff)}
+    .hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:center;pointer-events:none;z-index:10}
+    .scoreBox{margin-top:12px;background:rgba(255,255,255,0.9);padding:6px 12px;border-radius:999px;color:var(--text);font-weight:800;font-size:24px;box-shadow:0 2px 8px rgba(12,40,80,.2)}
+    .highBox{position:absolute;right:12px;top:12px;background:rgba(255,255,255,0.95);padding:6px 10px;border-radius:10px;font-weight:700;color:var(--text);box-shadow:0 2px 8px rgba(12,40,80,.2)}
+    .centerOverlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;pointer-events:none}
+    .message{background:white;border-radius:16px;padding:20px 28px;color:var(--text);text-align:center;box-shadow:0 6px 20px rgba(12,40,80,.3);min-width:220px}
+    .message #stateTitle{font-size:22px;font-weight:800;margin-bottom:8px}
+    .message #stateHint{font-size:14px;opacity:0.8}
+    footer{position:absolute;bottom:8px;left:0;right:0;margin:auto;width:fit-content;background:rgba(255,255,255,0.9);color:rgba(2,44,82,0.75);font-size:12px;padding:3px 8px;border-radius:8px;z-index:8}
+    button{cursor:pointer;font-weight:600;padding:9px 16px;border-radius:8px;border:none;transition:all 0.2s;font-size:14px}
+    .btn-primary{background:var(--primary);color:white}
+    .btn-primary:hover{background:var(--primary-dark)}
+    .btn-danger{background:var(--danger);color:white}
+    .btn-danger:hover{background:var(--danger-dark)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header><h1>Flappy Blue</h1></header>
+      <canvas id="game" width="360" height="640"></canvas>
+
+      <div class="hud">
+        <div id="scoreBox" class="scoreBox">0</div>
+        <div id="highBox" class="highBox">HS: 0</div>
+      </div>
+
+      <div class="centerOverlay">
+        <div class="message" id="overlayBox">
+          <div id="stateTitle">Welcome</div>
+          <div id="stateHint">Press Play to begin</div>
+        </div>
+      </div>
+      <footer>By V</footer>
+
+      <div style="position:absolute;bottom:50px;left:0;right:0;display:flex;justify-content:center;gap:10px;z-index:11;">
+        <button id="playBtn" class="btn-primary">Play</button>
+        <button id="quitBtn" class="btn-danger">Quit</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  // --- Game variables ---
+  let score = 0, running = false, gravity = 0.6, jump = -10, speed = 3;
+  let bird = { x:50, y:150, r:12, dy:0 }, pipes = [];
+  let highScore = 0;
+
+  const playBtn = document.getElementById('playBtn');
+  const quitBtn = document.getElementById('quitBtn');
+  const overlayBox = document.getElementById('overlayBox');
+  const stateTitle = document.getElementById('stateTitle');
+  const stateHint = document.getElementById('stateHint');
+  const scoreBox = document.getElementById('scoreBox');
+  const highBox = document.getElementById('highBox');
+
+  function resetGame(){ bird={x:50,y:150,r:12,dy:0}; pipes=[]; score=0; }
+  function spawnPipe(){ const top=Math.random()*200+50; const gap=140; pipes.push({x:canvas.width,w:60,top,bottom:canvas.height-top-gap,passed:false}); }
+  function drawBackground(){ const grd=ctx.createLinearGradient(0,0,0,canvas.height); grd.addColorStop(0,"#cfe9ff"); grd.addColorStop(1,"#6fb8ff"); ctx.fillStyle=grd; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.fillStyle="white"; drawCloud(60,100); drawCloud(200,150); drawCloud(120,250); ctx.fillStyle="rgba(0,0,0,0.05)"; ctx.fillRect(0, canvas.height-30, canvas.width, 30);}
+  function drawCloud(x,y){ ctx.beginPath(); ctx.arc(x,y,20,0,Math.PI*2); ctx.arc(x+25,y+10,25,0,Math.PI*2); ctx.arc(x-25,y+10,25,0,Math.PI*2); ctx.fill();}
+  function drawBird(){ ctx.fillStyle="white"; ctx.beginPath(); ctx.arc(bird.x,bird.y,bird.r,0,Math.PI*2); ctx.fill(); ctx.strokeStyle="#004aad"; ctx.lineWidth=2; ctx.stroke(); ctx.fillStyle="white"; ctx.beginPath(); ctx.arc(bird.x+4,bird.y-4,3,0,Math.PI*2); ctx.fill(); ctx.fillStyle="black"; ctx.beginPath(); ctx.arc(bird.x+4,bird.y-4,1.5,0,Math.PI*2); ctx.fill();}
+  function drawPipes(){ pipes.forEach(p=>{ ctx.fillStyle="#1e5cb8"; ctx.fillRect(p.x,0,p.w,p.top); ctx.fillRect(p.x,canvas.height-p.bottom,p.w,p.bottom); ctx.fillStyle="#154a96"; ctx.fillRect(p.x+p.w-6,0,6,p.top); ctx.fillRect(p.x+p.w-6,canvas.height-p.bottom,6,p.bottom); }); }
+
+  function update(){
+    bird.dy+=gravity; bird.y+=bird.dy;
+    if(!pipes.length || pipes[pipes.length-1].x < canvas.width-200) spawnPipe();
+    pipes.forEach(p=>p.x-=speed);
+    if(pipes[0] && pipes[0].x + pipes[0].w < 0) pipes.shift();
+    pipes.forEach(p=>{ if(!p.passed && p.x+p.w < bird.x-bird.r){ p.passed=true; score++; }});
+    if(bird.y+bird.r>=canvas.height || bird.y-bird.r<=0){ endGame(); return; }
+    for(const p of pipes){ const inX=bird.x+bird.r>p.x && bird.x-bird.r<p.x+p.w; const hitTop=bird.y-bird.r<p.top; const hitBottom=bird.y+bird.r>canvas.height-p.bottom; if(inX && (hitTop||hitBottom)){ endGame(); return; } }
+    drawBackground(); drawPipes(); drawBird();
+    scoreBox.textContent=score; highBox.textContent='HS: '+highScore;
+  }
+
+  function loop(){ if(!running) return; update(); requestAnimationFrame(loop); }
+  function endGame(){ running=false; overlayBox.style.display="block"; if(score>highScore){ highScore=score; } stateTitle.textContent='GAME OVER'; stateHint.textContent='Score: '+score;}
+  function flap(){ bird.dy=jump; }
+
+  document.addEventListener('keydown', e=>{ if(e.code==='Space'||e.key===' '){ e.preventDefault(); flap(); } });
+  canvas.addEventListener('click', flap);
+  canvas.addEventListener('touchstart', flap,{passive:true});
+
+  playBtn.addEventListener('click', ()=>{
+    resetGame();
+    overlayBox.style.display="none";
+    running=true;
+    requestAnimationFrame(loop);
+  });
+
+  quitBtn.addEventListener('click', ()=>{
+    running=false;
+    overlayBox.style.display="block";
+    stateTitle.textContent='Goodbye!';
+    stateHint.textContent='Thanks for playing';
+  });
+  </script>
+</body>
+</html>
